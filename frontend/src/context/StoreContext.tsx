@@ -173,8 +173,6 @@ interface StoreContextType {
   setQuickViewProduct: (product: Product | null) => void;
   isSizeChartOpen: boolean;
   setIsSizeChartOpen: (open: boolean) => void;
-  isCheckoutModalOpen: boolean;
-  setIsCheckoutModalOpen: (open: boolean) => void;
   lastPlacedOrder: Order | null;
   setLastPlacedOrder: (order: Order | null) => void;
 
@@ -199,7 +197,6 @@ interface StoreContextType {
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
   updateOrderTracking: (orderId: string, tracking: OrderTrackingUpdate) => void;
   deleteOrder: (id: string) => void;
-  submitWhatsAppOrder: (formData: CheckoutFormData) => { order: Order; waUrl: string };
 
   // Admin Catalog Management
   addProduct: (product: Omit<Product, 'id'>) => void;
@@ -866,7 +863,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [searchQuery, setSearchQuery] = useState('');
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [isSizeChartOpen, setIsSizeChartOpen] = useState(false);
-  const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
   const [lastPlacedOrder, setLastPlacedOrder] = useState<Order | null>(null);
 
   // Admin JWT Auth Token
@@ -1706,112 +1702,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
-  const submitWhatsAppOrder = async (formData: CheckoutFormData) => {
-    const backendUrl = getBackendUrl();
-    let orderNumber = generateOrderNumber();
-    let finalTotal = cartSubtotal;
-
-    const validatedItems: OrderItemSummary[] = cart.map((item) => ({
-      productId: item.productId,
-      title: item.product.title,
-      image: item.product.images?.[0] || '',
-      size: item.size || item.product?.sizes?.[0] || 'Free Size',
-      color: item.color && item.color !== 'Standard' ? item.color : '',
-      quantity: item.quantity,
-      price: item.price,
-    }));
-
-    const newOrder: Order = {
-      id: generateOrderId(),
-      orderNumber,
-      userId: currentUser?.id,
-      userEmail: currentUser?.email || formData.email,
-      customerName: formData.name,
-      phone: formData.phone,
-      email: formData.email,
-      address: formData.address,
-      pincode: formData.pincode,
-      city: formData.city,
-      state: formData.state,
-      notes: formData.notes,
-      items: validatedItems,
-      subtotal: cartSubtotal,
-      shippingFee: 0,
-      total: finalTotal,
-      status: 'Pending WhatsApp' as OrderStatus,
-      createdAt: new Date().toISOString(),
-    };
-
-    // 1. Immediately store order in local store state & localStorage
-    setOrders((prev) => {
-      const updated = [newOrder, ...prev.filter((o) => o.id !== newOrder.id)];
-      try {
-        localStorage.setItem('tws_orders', JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
-    setLastPlacedOrder(newOrder);
-
-    // 2. Send to backend API
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
-      const response = await fetch(`${backendUrl}/api/orders`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          orderId: newOrder.id,
-          orderNumber: newOrder.orderNumber,
-          userId: currentUser?.id,
-          formData,
-          items: validatedItems,
-        }),
-      });
-      clearTimeout(timeoutId);
-
-      if (response.ok) {
-        const resData = await response.json();
-        if (resData.orderNumber) orderNumber = resData.orderNumber;
-        if (resData.total !== undefined && resData.total > 0) finalTotal = resData.total;
-      }
-    } catch (err) {
-      console.warn('[Backend Order Notice] Running in direct frontend mode:', err);
-    }
-
-    // 3. Clear cart
-    clearCart();
-
-    // 4. Build formatted message for WhatsApp
-    let message = `*NEW ORDER - THE WESTERN STORE, KURUKSHETRA*\n\n`;
-    message += `*Order ID:* ${orderNumber}\n`;
-    message += `*Date:* ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}\n\n`;
-    message += `👤 *Customer Details:*\n`;
-    message += `• Name: ${formData.name}\n`;
-    message += `• Phone: ${formData.phone}\n`;
-    message += `• Address: ${formData.address}, ${formData.city}, ${formData.state} - ${formData.pincode}\n`;
-    if (formData.notes) {
-      message += `• Note: ${formData.notes}\n`;
-    }
-    message += `\n👗 *Items Ordered:*\n`;
-    validatedItems.forEach((item, index) => {
-      message += `${index + 1}. *${item.title}*\n`;
-      message += `   Size: ${item.size}${item.color ? ` | Color: ${item.color}` : ''}\n`;
-      message += `   Qty: ${item.quantity} × ₹${item.price.toLocaleString('en-IN')} = ₹${(item.quantity * item.price).toLocaleString('en-IN')}\n`;
-    });
-    message += `\n─────────────────────\n`;
-    message += `*Total Amount:* ₹${finalTotal.toLocaleString('en-IN')}\n`;
-    message += `*Shipping:* Free / Pan-India Delivery\n`;
-    message += `*Status:* Pending WhatsApp Confirmation\n`;
-    message += `─────────────────────\n\n`;
-    message += `Hi The Western Store team! I have submitted this order on your website. Kindly confirm availability and share payment/QR details for dispatch from your Kurukshetra store. Thank you!`;
-
-    const encodedMessage = encodeURIComponent(message);
-    const waUrl = `https://wa.me/${STORE_INFO.whatsappNumber}?text=${encodedMessage}`;
-
-    return { order: newOrder, orderNumber, waUrl };
-  };
-
   // Admin Catalog & Supabase DB Sync
   const addProduct = (productData: Omit<Product, 'id'>) => {
     const newProduct: Product = {
@@ -2048,8 +1938,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setQuickViewProduct,
         isSizeChartOpen,
         setIsSizeChartOpen,
-        isCheckoutModalOpen,
-        setIsCheckoutModalOpen,
         lastPlacedOrder,
         setLastPlacedOrder,
         cart,
@@ -2068,7 +1956,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updateOrderStatus,
         updateOrderTracking,
         deleteOrder,
-        submitWhatsAppOrder,
         addProduct,
         updateProduct,
         deleteProduct,
