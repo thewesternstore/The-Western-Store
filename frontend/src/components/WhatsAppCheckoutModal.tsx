@@ -66,6 +66,11 @@ export const WhatsAppCheckoutModal: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!currentUser) {
+      setIsCheckoutModalOpen(false);
+      navigate('/login?redirect=/checkout');
+      return;
+    }
     if (!formData.name.trim() || !formData.phone.trim() || !formData.address.trim()) {
       alert('Please fill in your name, phone number, and delivery address.');
       return;

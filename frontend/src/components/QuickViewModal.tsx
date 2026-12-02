@@ -15,6 +15,7 @@ export const QuickViewModal: React.FC = () => {
     toggleWishlist,
     isInWishlist,
     navigateToProduct,
+    currentUser,
   } = useStore();
 
   const [selectedSize, setSelectedSize] = useState<string>('');
@@ -57,6 +58,13 @@ export const QuickViewModal: React.FC = () => {
       price: quickViewProduct.price,
     };
     setQuickViewProduct(null);
+    if (!currentUser) {
+      try {
+        sessionStorage.setItem('tws_pending_buy_now', JSON.stringify(buyNowItem));
+      } catch {}
+      navigate('/login?redirect=/checkout');
+      return;
+    }
     navigate('/checkout', { state: { buyNowItem } });
   };
 

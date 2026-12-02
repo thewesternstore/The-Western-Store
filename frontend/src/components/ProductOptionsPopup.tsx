@@ -23,7 +23,7 @@ export const ProductOptionsPopup: React.FC<ProductOptionsPopupProps> = ({
   onClose,
 }) => {
   const navigate = useNavigate();
-  const { addToCart } = useStore();
+  const { addToCart, currentUser } = useStore();
   const [selectedSize, setSelectedSize] = useState('');
   const [selectedColor, setSelectedColor] = useState('');
   const [quantity, setQuantity] = useState(1);
@@ -80,6 +80,13 @@ export const ProductOptionsPopup: React.FC<ProductOptionsPopupProps> = ({
       price: product.price,
     };
     onClose();
+    if (!currentUser) {
+      try {
+        sessionStorage.setItem('tws_pending_buy_now', JSON.stringify(buyNowItem));
+      } catch {}
+      navigate('/login?redirect=/checkout');
+      return;
+    }
     navigate('/checkout', { state: { buyNowItem } });
   };
 

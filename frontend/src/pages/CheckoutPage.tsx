@@ -7,6 +7,7 @@ import { SEOHead } from '../components/common/SEOHead';
 import { getOptimizedImageUrl, FALLBACK_PRODUCT_IMAGE } from '../utils/imageUtils';
 import { getCashfreeInstance } from '../utils/cashfree';
 import { generateOrderId, generateOrderNumber } from '../utils/orderId';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import {
   ShieldCheck,
   CreditCard,
@@ -59,7 +60,23 @@ export const CheckoutPage: React.FC = () => {
   const orderSubmittedRef = React.useRef(false);
 
   // Check if this is an isolated "Buy Now" checkout (single item, does not touch shopping cart)
-  const buyNowItem: CartItem | null = (location.state as any)?.buyNowItem || null;
+  const [buyNowItem] = useState<CartItem | null>(() => {
+    const fromState = (location.state as any)?.buyNowItem || null;
+    if (fromState) {
+      try {
+        sessionStorage.removeItem('tws_pending_buy_now');
+      } catch {}
+      return fromState;
+    }
+    try {
+      const stashed = sessionStorage.getItem('tws_pending_buy_now');
+      if (stashed) {
+        sessionStorage.removeItem('tws_pending_buy_now');
+        return JSON.parse(stashed) as CartItem;
+      }
+    } catch {}
+    return null;
+  });
   const isBuyNow = Boolean(buyNowItem);
 
   const activeItems: CartItem[] = isBuyNow && buyNowItem ? [buyNowItem] : cart;
@@ -268,9 +285,21 @@ export const CheckoutPage: React.FC = () => {
     }
   }, [formData.pincode, activeItems.length, activeSubtotal, selectedAddressId]);
 
+  // Require authentication before checkout
+  useEffect(() => {
+    if (!currentUser) {
+      if (buyNowItem) {
+        try {
+          sessionStorage.setItem('tws_pending_buy_now', JSON.stringify(buyNowItem));
+        } catch {}
+      }
+      navigate('/login?redirect=/checkout', { replace: true });
+    }
+  }, [currentUser, buyNowItem, navigate]);
+
   // If user arrives at checkout with 0 items, redirect to cart or shop
   useEffect(() => {
-    if (orderSubmittedRef.current) return;
+    if (!currentUser || orderSubmittedRef.current) return;
     if (!isBuyNow && cart.length === 0) {
       navigate('/cart', { replace: true });
     }
@@ -359,10 +388,28 @@ export const CheckoutPage: React.FC = () => {
 
     const backendUrl = getBackendUrl();
 
+    let accessToken = '';
+    if (isSupabaseConfigured() && supabase) {
+      const { data: sessionData } = await supabase.auth.getSession();
+      accessToken = sessionData?.session?.access_token || '';
+    }
+    if (!accessToken) {
+      if (buyNowItem) {
+        try {
+          sessionStorage.setItem('tws_pending_buy_now', JSON.stringify(buyNowItem));
+        } catch {}
+      }
+      navigate('/login?redirect=/checkout', { replace: true });
+      throw new Error('Please sign in to place an order.');
+    }
+
     // 1. Create order on backend
     const res = await fetch(`${backendUrl}/api/payments/create-order`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${accessToken}`,
+      },
       body: JSON.stringify({
         items: activeItems,
         formData,
@@ -535,6 +582,10 @@ export const CheckoutPage: React.FC = () => {
       setIsProcessing(false);
     }
   };
+
+  if (!currentUser) {
+    return null;
+  }
 
   return (
     <div className="min-h-screen bg-[#FDFBF7] py-6 sm:py-12">

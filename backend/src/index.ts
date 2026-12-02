@@ -688,9 +688,10 @@ app.get('/api/account/orders', requireUser, async (req: AuthenticatedRequest, re
   }
 });
 
-// ─── Public Order Placement Endpoint ──────────────────────────────────────
-app.post('/api/orders', orderCreateLimiter, async (req, res) => {
-  const { formData, items, orderId, orderNumber: clientOrderNumber, userId } = req.body || {};
+// ─── Authenticated Order Placement Endpoint ───────────────────────────────────
+app.post('/api/orders', orderCreateLimiter, requireUser, async (req: AuthenticatedRequest, res) => {
+  const { formData, items, orderId, orderNumber: clientOrderNumber } = req.body || {};
+  const userId = req.user?.id || null;
 
   if (!formData || !items || !Array.isArray(items) || items.length === 0) {
     res.status(400).json({ error: 'Invalid order data: Missing items or customer details.' });
@@ -830,8 +831,8 @@ app.post('/api/orders', orderCreateLimiter, async (req, res) => {
 
 // ─── Cashfree Payment Gateway Endpoints ───────────────────────────────────
 
-// 1. Create Cashfree Order
-app.post('/api/payments/create-order', orderCreateLimiter, async (req, res) => {
+// 1. Create Cashfree Order (Requires Authenticated User)
+app.post('/api/payments/create-order', orderCreateLimiter, requireUser, async (req: AuthenticatedRequest, res) => {
   if (!supabase) {
     res.status(503).json({ error: 'Database service is temporarily unavailable.' });
     return;
@@ -846,7 +847,8 @@ app.post('/api/payments/create-order', orderCreateLimiter, async (req, res) => {
   }
 
   try {
-    const { items, formData, userId, orderId, orderNumber: clientOrderNumber } = req.body || {};
+    const { items, formData, orderId, orderNumber: clientOrderNumber } = req.body || {};
+    const userId = req.user?.id || null;
 
     if (!items || !Array.isArray(items) || items.length === 0) {
       res.status(400).json({ error: 'Cart is empty. Please add items to checkout.' });

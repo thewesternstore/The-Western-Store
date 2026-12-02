@@ -67,6 +67,7 @@ export const ProductDetailPage: React.FC = () => {
     setIsSizeChartOpen,
     setSelectedCategory,
     navigateToCategory,
+    currentUser,
   } = useStore();
 
   // Find product by slug or id, or fallback to selectedProductId if no slug provided
@@ -261,6 +262,13 @@ export const ProductDetailPage: React.FC = () => {
       quantity,
       price: product.price,
     };
+    if (!currentUser) {
+      try {
+        sessionStorage.setItem('tws_pending_buy_now', JSON.stringify(buyNowItem));
+      } catch {}
+      navigate('/login?redirect=/checkout');
+      return;
+    }
     navigate('/checkout', { state: { buyNowItem } });
   };
 

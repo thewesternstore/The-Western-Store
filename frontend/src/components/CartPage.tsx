@@ -25,6 +25,7 @@ export const CartPage: React.FC = () => {
     updateQuantity,
     clearCart,
     navigateToProduct,
+    currentUser,
   } = useStore();
 
   const cachedEstimate = (() => {
@@ -243,11 +244,11 @@ export const CartPage: React.FC = () => {
                 <button
                   id="cart-page-checkout-btn"
                   type="button"
-                  onClick={() => navigate('/checkout')}
+                  onClick={() => navigate(currentUser ? '/checkout' : '/login?redirect=/checkout')}
                   className="w-full py-4 bg-[#721B29] hover:bg-[#5B1520] text-white font-semibold text-sm rounded-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <ShieldCheck className="w-4 h-4 text-[#E6C280]" />
-                  <span>Proceed to Secure Checkout</span>
+                  <span>{currentUser ? 'Proceed to Secure Checkout' : 'Sign In to Checkout'}</span>
                 </button>
 
                 <p className="mt-3 text-[11px] text-[#736B63] text-center leading-relaxed">

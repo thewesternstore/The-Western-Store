@@ -15,11 +15,12 @@ export const CartDrawer: React.FC = () => {
     cartSubtotal,
     removeFromCart,
     updateQuantity,
+    currentUser,
   } = useStore();
 
   const handleProceedToCheckout = () => {
     setIsCartOpen(false);
-    navigate('/checkout');
+    navigate(currentUser ? '/checkout' : '/login?redirect=/checkout');
   };
 
   const handleGoToFullCart = () => {
