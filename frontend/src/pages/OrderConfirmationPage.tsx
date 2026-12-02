@@ -31,7 +31,7 @@ export const OrderConfirmationPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { orders, addOrder, clearCart } = useStore();
+  const { orders, addOrder, clearCart, currentUser } = useStore();
 
   const cfOrderIdParam = searchParams.get('order_id');
 
@@ -128,15 +128,19 @@ export const OrderConfirmationPage: React.FC = () => {
           clearCartRef.current();
           try {
             if (normalized.address && normalized.pincode) {
-              addOrderAddress({
-                name: normalized.customerName,
-                phone: normalized.phone,
-                address: normalized.address,
-                city: normalized.city,
-                state: normalized.state,
-                pincode: normalized.pincode,
-                label: 'Delivery Address',
-              });
+              const targetUserId = row.user_id || currentUser?.id;
+              addOrderAddress(
+                {
+                  name: normalized.customerName,
+                  phone: normalized.phone,
+                  address: normalized.address,
+                  city: normalized.city,
+                  state: normalized.state,
+                  pincode: normalized.pincode,
+                  label: 'Delivery Address',
+                },
+                targetUserId
+              );
             }
             localStorage.removeItem('tws_pending_order');
           } catch {}

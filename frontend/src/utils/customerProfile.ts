@@ -21,12 +21,13 @@ export interface CustomerProfile {
   email: string;
 }
 
-const GLOBAL_ADDRESSES_KEY = 'tws_saved_addresses';
-const GLOBAL_DELETED_ADDRESSES_KEY = 'tws_deleted_addresses';
+const GUEST_ADDRESSES_KEY = 'tws_saved_addresses_guest';
+const GUEST_DELETED_ADDRESSES_KEY = 'tws_deleted_addresses_guest';
 const profileKey = (userId: string) => `tws_profile_${userId}`;
 const profileEmailKey = (email: string) => `tws_profile_email_${email.trim().toLowerCase()}`;
-const addressesKey = (userId: string) => `tws_addresses_${userId}`;
-const deletedAddressesKey = (userId: string) => `tws_deleted_addresses_${userId}`;
+const addressesKey = (userId?: string) => (userId ? `tws_addresses_${userId}` : GUEST_ADDRESSES_KEY);
+const deletedAddressesKey = (userId?: string) =>
+  userId ? `tws_deleted_addresses_${userId}` : GUEST_DELETED_ADDRESSES_KEY;
 
 export function loadCustomerProfile(userId: string, email?: string): CustomerProfile | null {
   try {
@@ -64,30 +65,24 @@ export function normalizeAddressKey(addr: Partial<SavedAddress>): string {
 
 export function getDeletedAddressKeys(userId?: string): Set<string> {
   const deleted = new Set<string>();
-  const keys = [GLOBAL_DELETED_ADDRESSES_KEY];
-  if (userId) keys.push(deletedAddressesKey(userId));
-  for (const k of keys) {
-    try {
-      const raw = localStorage.getItem(k);
-      if (!raw) continue;
+  try {
+    const raw = localStorage.getItem(deletedAddressesKey(userId));
+    if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
         for (const item of parsed) {
           if (typeof item === 'string' && item) deleted.add(item);
         }
       }
-    } catch {}
-  }
+    }
+  } catch {}
   return deleted;
 }
 
 function persistDeletedAddressKeys(keysSet: Set<string>, userId?: string): void {
   try {
     const json = JSON.stringify(Array.from(keysSet));
-    localStorage.setItem(GLOBAL_DELETED_ADDRESSES_KEY, json);
-    if (userId) {
-      localStorage.setItem(deletedAddressesKey(userId), json);
-    }
+    localStorage.setItem(deletedAddressesKey(userId), json);
   } catch {}
 }
 
@@ -101,54 +96,40 @@ export function unmarkAddressDeleted(addr: Partial<SavedAddress>, userId?: strin
 }
 
 /**
- * Load saved addresses for a user or guest.
- * Merges user-scoped list and global store-wide saved addresses.
+ * Load saved addresses strictly isolated to the given userId (or guest session).
  */
 export function loadSavedAddresses(userId?: string): SavedAddress[] {
   const results: SavedAddress[] = [];
   const seenKeys = new Set<string>();
   const deletedKeys = getDeletedAddressKeys(userId);
 
-  const tryLoad = (key: string) => {
-    try {
-      const raw = localStorage.getItem(key);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        for (const item of parsed) {
-          if (item && item.address && item.pincode) {
-            const norm = normalizeAddressKey(item);
-            if (!deletedKeys.has(norm) && !seenKeys.has(norm)) {
-              seenKeys.add(norm);
-              results.push(item);
-            }
+  try {
+    const raw = localStorage.getItem(addressesKey(userId));
+    if (!raw) return results;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) {
+        if (item && item.address && item.pincode) {
+          const norm = normalizeAddressKey(item);
+          if (!deletedKeys.has(norm) && !seenKeys.has(norm)) {
+            seenKeys.add(norm);
+            results.push(item);
           }
         }
       }
-    } catch {}
-  };
-
-  // 1. User specific key first if logged in
-  if (userId) {
-    tryLoad(addressesKey(userId));
-  }
-
-  // 2. Global saved addresses
-  tryLoad(GLOBAL_ADDRESSES_KEY);
+    }
+  } catch {}
 
   return results;
 }
 
 /**
- * Save addresses list
+ * Save addresses list strictly to the given userId (or guest session).
  */
 export function saveSavedAddresses(userId: string | undefined, addresses: SavedAddress[]): void {
   try {
     const json = JSON.stringify(addresses);
-    localStorage.setItem(GLOBAL_ADDRESSES_KEY, json);
-    if (userId) {
-      localStorage.setItem(addressesKey(userId), json);
-    }
+    localStorage.setItem(addressesKey(userId), json);
   } catch {}
 }
 

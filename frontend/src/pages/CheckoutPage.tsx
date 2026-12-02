@@ -108,16 +108,34 @@ export const CheckoutPage: React.FC = () => {
 
   const hasInitializedAddressRef = React.useRef(false);
 
-  // Hydrate saved addresses from storage, profile, and previous orders
+  const lastInitializedUserRef = React.useRef<string | undefined | null>(null);
+
+  // Hydrate saved addresses from storage, profile, and previous orders (strictly scoped to current account)
   useEffect(() => {
+    const accountScope = currentUser?.id || '__guest__';
+    if (lastInitializedUserRef.current !== accountScope) {
+      hasInitializedAddressRef.current = false;
+      lastInitializedUserRef.current = accountScope;
+    }
+
     let addresses = loadSavedAddresses(currentUser?.id);
 
-    // If past orders exist in history, extract and save their addresses for instant reuse
+    // If past orders belonging to THIS account exist in history, extract and save their addresses for instant reuse
     // (skipping any address the user has explicitly deleted)
     if (orders && orders.length > 0) {
       const deletedKeys = getDeletedAddressKeys(currentUser?.id);
       let updated = false;
       orders.forEach((ord) => {
+        const orderUserId = ord.userId || (ord as any).user_id;
+        const orderEmail = (ord.userEmail || ord.email || (ord as any).customer_email || '').trim().toLowerCase();
+        const currentEmail = (currentUser?.email || '').trim().toLowerCase();
+
+        // Only import orders that belong to the active account (or guest orders for guest checkout)
+        const belongsToAccount = currentUser?.id
+          ? orderUserId === currentUser.id || (Boolean(currentEmail) && orderEmail === currentEmail)
+          : !orderUserId;
+        if (!belongsToAccount) return;
+
         const addrText = ord.address || (ord as any).shipping_address?.address || (ord as any).shippingAddress?.address;
         const pinText = ord.pincode || (ord as any).shipping_address?.pincode || (ord as any).shippingAddress?.pincode;
         const phoneText = ord.phone || (ord as any).customer_phone || '';
