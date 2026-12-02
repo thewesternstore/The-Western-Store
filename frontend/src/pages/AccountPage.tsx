@@ -9,10 +9,13 @@ import {
   saveCustomerProfile,
   loadSavedAddresses,
   saveSavedAddresses,
+  deleteSavedAddress,
+  unmarkAddressDeleted,
   SavedAddress,
   CustomerProfile,
   lookupPincode,
 } from '../utils/customerProfile';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { MapPin, Plus, Trash2, CheckCircle2, User, Package } from 'lucide-react';
 
 type AccountTab = 'orders' | 'profile' | 'addresses';
@@ -61,13 +64,42 @@ export const AccountPage: React.FC = () => {
 
   useEffect(() => {
     if (!currentUser) return;
-    const saved = loadCustomerProfile(currentUser.id);
-    setProfile({
+    const saved = loadCustomerProfile(currentUser.id, currentUser.email);
+    const initialProfile: CustomerProfile = {
       name: saved?.name || currentUser.name || '',
       phone: saved?.phone || '',
       email: saved?.email || currentUser.email || '',
-    });
+    };
+    setProfile(initialProfile);
+    setAddressForm((f) => ({
+      ...f,
+      name: initialProfile.name || f.name,
+      phone: initialProfile.phone || f.phone,
+    }));
     setAddresses(loadSavedAddresses(currentUser.id));
+
+    if (isSupabaseConfigured() && supabase && !currentUser.isAdmin) {
+      supabase.auth.getUser().then(({ data }) => {
+        const meta = data?.user?.user_metadata;
+        if (!meta) return;
+        const metaPhone = typeof meta.phone === 'string' ? meta.phone : '';
+        const metaName = typeof meta.full_name === 'string' ? meta.full_name : '';
+        if ((metaPhone && !initialProfile.phone) || (metaName && !initialProfile.name)) {
+          const merged: CustomerProfile = {
+            name: initialProfile.name || metaName || currentUser.name || '',
+            phone: initialProfile.phone || metaPhone || '',
+            email: initialProfile.email || currentUser.email || '',
+          };
+          setProfile(merged);
+          saveCustomerProfile(currentUser.id, merged);
+          setAddressForm((f) => ({
+            ...f,
+            name: merged.name || f.name,
+            phone: merged.phone || f.phone,
+          }));
+        }
+      }).catch(() => {});
+    }
   }, [currentUser]);
 
   useEffect(() => {
@@ -97,11 +129,30 @@ export const AccountPage: React.FC = () => {
     );
   }
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    saveCustomerProfile(currentUser.id, profile);
+    const cleanedProfile: CustomerProfile = {
+      name: profile.name.trim(),
+      phone: profile.phone.trim(),
+      email: profile.email || currentUser.email || '',
+    };
+    setProfile(cleanedProfile);
+    saveCustomerProfile(currentUser.id, cleanedProfile);
     setProfileSaved(true);
     setTimeout(() => setProfileSaved(false), 2500);
+
+    if (isSupabaseConfigured() && supabase && !currentUser.isAdmin) {
+      try {
+        await supabase.auth.updateUser({
+          data: {
+            full_name: cleanedProfile.name,
+            phone: cleanedProfile.phone,
+          },
+        });
+      } catch (err) {
+        console.warn('[Profile Metadata Sync Notice]', err);
+      }
+    }
   };
 
   const handleAddAddress = (e: React.FormEvent) => {
@@ -112,6 +163,7 @@ export const AccountPage: React.FC = () => {
       id: `addr_${Date.now()}`,
       isDefault: addresses.length === 0 ? true : Boolean(addressForm.isDefault),
     };
+    unmarkAddressDeleted(next, currentUser.id);
     let list = [...addresses];
     if (next.isDefault) {
       list = list.map((a) => ({ ...a, isDefault: false }));
@@ -132,12 +184,8 @@ export const AccountPage: React.FC = () => {
   };
 
   const removeAddress = (id: string) => {
-    const list = addresses.filter((a) => a.id !== id);
-    if (list.length && !list.some((a) => a.isDefault)) {
-      list[0].isDefault = true;
-    }
-    setAddresses(list);
-    saveSavedAddresses(currentUser.id, list);
+    const remaining = deleteSavedAddress(id, currentUser.id);
+    setAddresses(remaining);
   };
 
   const setDefaultAddress = (id: string) => {

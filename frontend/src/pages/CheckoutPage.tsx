@@ -26,6 +26,7 @@ import {
   Plus,
   Check,
   Edit2,
+  Trash2,
 } from 'lucide-react';
 import { CartItem } from '../types';
 import {
@@ -33,6 +34,9 @@ import {
   loadCustomerProfile,
   loadSavedAddresses,
   addOrderAddress,
+  deleteSavedAddress,
+  getDeletedAddressKeys,
+  normalizeAddressKey,
   lookupPincode,
   SavedAddress,
 } from '../utils/customerProfile';
@@ -109,16 +113,26 @@ export const CheckoutPage: React.FC = () => {
     let addresses = loadSavedAddresses(currentUser?.id);
 
     // If past orders exist in history, extract and save their addresses for instant reuse
+    // (skipping any address the user has explicitly deleted)
     if (orders && orders.length > 0) {
+      const deletedKeys = getDeletedAddressKeys(currentUser?.id);
       let updated = false;
       orders.forEach((ord) => {
         const addrText = ord.address || (ord as any).shipping_address?.address || (ord as any).shippingAddress?.address;
         const pinText = ord.pincode || (ord as any).shipping_address?.pincode || (ord as any).shippingAddress?.pincode;
+        const phoneText = ord.phone || (ord as any).customer_phone || '';
         if (addrText && pinText) {
+          const candidateKey = normalizeAddressKey({
+            phone: phoneText,
+            address: addrText,
+            pincode: pinText,
+          });
+          if (deletedKeys.has(candidateKey)) return;
+
           addOrderAddress(
             {
               name: ord.customerName || (ord as any).customer_name || 'Customer',
-              phone: ord.phone || (ord as any).customer_phone || '',
+              phone: phoneText,
               address: addrText,
               city: ord.city || (ord as any).shipping_address?.city || '',
               state: ord.state || (ord as any).shipping_address?.state || '',
@@ -156,7 +170,7 @@ export const CheckoutPage: React.FC = () => {
         setSelectedAddressId('new');
         setIsEditingAddress(true);
         if (currentUser?.id) {
-          const profile = loadCustomerProfile(currentUser.id);
+          const profile = loadCustomerProfile(currentUser.id, currentUser.email);
           if (profile) {
             setFormData((prev) => ({
               ...prev,
@@ -266,8 +280,11 @@ export const CheckoutPage: React.FC = () => {
   const handleAddNewAddress = () => {
     setSelectedAddressId('new');
     setIsEditingAddress(true);
+    const profile = currentUser?.id ? loadCustomerProfile(currentUser.id, currentUser.email) : null;
     setFormData((prev) => ({
       ...prev,
+      name: profile?.name || currentUser?.name || prev.name,
+      phone: profile?.phone || prev.phone,
       address: '',
       city: '',
       state: '',
@@ -275,6 +292,19 @@ export const CheckoutPage: React.FC = () => {
       notes: '',
     }));
     setShippingEstimate(null);
+  };
+
+  const handleDeleteSavedAddress = (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    const remaining = deleteSavedAddress(id, currentUser?.id);
+    setSavedAddresses(remaining);
+    if (selectedAddressId === id) {
+      if (remaining.length > 0) {
+        handleSelectAddress(remaining[0]);
+      } else {
+        handleAddNewAddress();
+      }
+    }
   };
 
   const handleCashfreePayment = async (orderId: string, orderNumber: string) => {
@@ -600,13 +630,23 @@ export const CheckoutPage: React.FC = () => {
                             <span className="font-bold text-[#242120] truncate">
                               {addr.name || 'Saved Address'}
                             </span>
-                            {isSelected ? (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#721B29] bg-[#721B29]/10 px-2 py-0.5 rounded-full shrink-0">
-                                <CheckCircle2 className="w-3 h-3" /> Selected
-                              </span>
-                            ) : (
-                              <span className="text-[10px] text-[#A39B8F] shrink-0">Use Address</span>
-                            )}
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {isSelected ? (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#721B29] bg-[#721B29]/10 px-2 py-0.5 rounded-full">
+                                  <CheckCircle2 className="w-3 h-3" /> Selected
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-[#A39B8F]">Use Address</span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={(e) => handleDeleteSavedAddress(e, addr.id)}
+                                title="Delete saved address"
+                                className="p-1 text-[#A39B8F] hover:text-rose-600 hover:bg-rose-50 rounded transition-colors cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
                           <p className="text-[#5C544B] leading-relaxed line-clamp-2">
                             {addr.address}
